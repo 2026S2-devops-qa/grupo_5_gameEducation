@@ -41,6 +41,26 @@ services:
       start_period: 40s
       retries: 10
 
+  # ml-service (RF02/RF05): FastAPI + scikit-learn, em hexagonal. Sem "ports": so o Core fala com ele,
+  # pela rede interna. O Core NAO depende dele para subir: com o ML fora, so a classificacao
+  # responde 503 e o resto segue normal (RNF04).
+  ml-service:
+    build: ./ml-service
+    container_name: gameeducation-ml
+    environment:
+      MODELS_DIR: /models
+      # Processos do uvicorn atendendo o /classificar em paralelo (RNF01).
+      WEB_CONCURRENCY: 4
+    volumes:
+      # Modelo treinado sobrevive a reinicio do container (nao treina a versao 1 de novo).
+      - mlmodels:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 10
+
   db:
     image: postgres:16-alpine
     container_name: gameeducation-db
@@ -85,3 +105,4 @@ services:
 
 volumes:
   pgdata:
+  mlmodels:
