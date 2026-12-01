@@ -1,0 +1,18 @@
+$ docker run --rm -i --network host grafana/k6 run - < loadtest/classificacao.js
+(resumo final, 01/12/2026, stack completa do docker compose)
+
+  THRESHOLDS
+    checks             ✓ 'rate>0.99'   rate=100.00%
+    http_req_duration  ✓ 'p(95)<2000'  p(95)=422.09ms
+    http_req_failed    ✓ 'rate<0.01'   rate=0.00%
+
+  TOTAL RESULTS
+    checks_total.......: 63721   1055.694171/s
+    checks_succeeded...: 100.00% 63721 out of 63721
+    checks_failed......: 0.00%   0 out of 63721
+
+    http_req_duration..: avg=282.79ms min=89.92ms med=257.33ms max=2.95s p(90)=347.68ms p(95)=422.09ms
+    http_req_failed....: 0.00% 0 out of 63722
+    http_reqs..........: 63722 1055.710738/s
+    iterations.........: 63721 1055.694171/s
+    vus................: 300

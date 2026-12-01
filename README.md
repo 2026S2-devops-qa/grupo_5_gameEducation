@@ -988,3 +988,136 @@ ArchUnit com as 3 regras passando:
 ArchUnit **falhando** quando uma classe do `cursos` usa o `catalogo.internal` (experimento de manutenibilidade: o build barra a quebra de fronteira):
 
 ![ArchUnit falhando](evidencias/af/rf01/05-archunit-falhando.png)
+
+## AF: RF02, classificação do nível de competência com ML
+
+Responsável: Gabriel Ferreira do Nascimento. Requisito do case: *"Classificar o nível de competência do colaborador com ML."* Inclui a medição do **RNF01** (95% das classificações em até 2 s, com 300 usuários simultâneos).
+
+### O que faz
+
+O colaborador informa a nota de uma avaliação (0 a 100). O Core junta essa nota ao histórico dele (experiência, cursos concluídos e média) e pede ao `ml-service` (FastAPI + scikit-learn) o nível: `INICIANTE`, `INTERMEDIARIO`, `AVANCADO` ou `ESPECIALISTA`, com a confiança e a versão do modelo.
+
+```mermaid
+sequenceDiagram
+    actor U as Colaborador
+    participant GW as Gateway
+    participant C as Core (competencias)
+    participant COL as colaboradores.api
+    participant ML as ml-service
+    U->>GW: POST /api/colaboradores/1/competencia {notaAvaliacao}
+    GW->>C: + X-User-*, X-Colaborador-Id
+    C->>C: ADMIN ou o próprio colaborador? senão 403
+    C->>COL: buscarPerfil(1)
+    C->>ML: POST /classificar (REST, timeout de 1,5 s)
+    ML-->>C: nivel, confianca, versaoModelo
+    C-->>U: 200 (ou 503 se o ML estiver fora)
+```
+
+### Rotas
+
+| Onde | Método | Rota | Quem pode | Resposta |
+|---|---|---|---|---|
+| Gateway | POST | `/api/colaboradores/{id}/competencia` | ADMIN ou o próprio colaborador | `200` / `400` nota inválida / `403` / `404` / `503` ML fora |
+| Interna (ml-service) | POST | `/classificar` | só o Core | `200` / `422` / `503` |
+| Interna (ml-service) | GET | `/modelo`, `/health` | rede interna | versão e acurácia / saúde |
+
+```json
+// POST /api/colaboradores/1/competencia  {"notaAvaliacao": 78}
+{"colaboradorId": 1, "nivel": "INTERMEDIARIO", "confianca": 0.82, "versaoModelo": 3}
+```
+
+### Arquitetura hexagonal
+
+| Serviço | Núcleo | Porta de saída | Adaptador |
+|---|---|---|---|
+| Core, `competencias` | `CompetenciaService` | `ClassificadorPort` | `MlRestClassificador` (RestClient) |
+| ml-service | `domain/` e `application/` | `Classificador`, `Treinador`, `RepositorioModelo` | scikit-learn, joblib (volume `/models`) e FastAPI na entrada |
+
+- O `competencias` lê o perfil só pelo contrato público `colaboradores.api.ColaboradoresApi` (verificado pelo ArchUnit).
+- No Python, `tests/test_arquitetura.py` falha se `domain/` ou `application/` importar framework ou adaptador.
+
+### Decisões
+
+- **REST, e não fila:** a pessoa espera o resultado na tela.
+- **Falha isolada (RNF04):** com o ML parado, só a classificação responde `503`. Cadastro e consulta seguem normais.
+- **Minimização (RNF03):** nome, email e id não saem do Core. O ML recebe só os 4 números que usa.
+- **Modelo em memória:** é treinado uma vez (RandomForest, acurácia entre 0,80 e 0,87 no conjunto de teste) e guardado no volume `mlmodels`. Ao reiniciar, é carregado em vez de treinado de novo.
+- **Bulkhead:** no máximo 32 chamadas simultâneas do Core ao ML. O motivo está no experimento abaixo.
+- **`spring.jpa.open-in-view=false`:** a conexão com o banco não fica presa enquanto o Core espera o ML.
+
+### RNF01: validação experimental
+
+Script: `loadtest/classificacao.js`. São 300 usuários por 1 minuto, sem pausa entre as chamadas, pelo caminho completo (gateway com JWT, Core e ml-service).
+
+| Medida | Meta | Resultado |
+|---|---|---|
+| p95 | menor que 2 s | **422 ms** |
+| Falhas | menos de 1% | **0%** (0 de 63.722 requisições) |
+| Vazão | - | 1.055 requisições/s |
+
+Máquina: i5-13450HX (16 CPUs lógicas), 15 GB de RAM. **Ressalva:** k6 e todos os serviços rodaram na mesma máquina. O resumo está em `evidencias/af/rf02/03-k6-rnf01.txt`.
+
+**A primeira medição reprovou**, e isso mudou o código. Em uma rodada interrompida aos 12 s houve 88% de falhas e p95 de 7,6 s. Sem limite, o Core mandava até 200 pedidos ao mesmo tempo. Quando o ML fica lento, todos estouram o timeout juntos e ele continua gastando CPU com quem já desistiu. Não identificamos o que deixou o ML lento naquela rodada, mas o comportamento foi reproduzido limitando a CPU dele. As correções foram o bulkhead e uma inferência que gasta menos CPU (de 1,7 para 1,0 ms).
+
+Comparação em ambiente isolado (300 usuários por 15 s, serviços recém-iniciados, pelo gateway):
+
+| CPU do ml-service | Falhas antes | Falhas depois | p95 antes | p95 depois |
+|---|---|---|---|---|
+| sem limite | 0 a 0,36% | 0% | cerca de 1,0 s | 0,88 s |
+| 2 | 0% | 0,03% | 1,51 s | 1,26 s |
+| 1 | 51,96% | 0,05% | 2,51 s | 1,79 s |
+| 0,5 | 99,66% | 0,28% | não comparável (quase só erros) | 2,97 s |
+
+Com 0,5 CPU a meta de 2 s não é atingida, mas o serviço fica mais lento em vez de entrar em colapso.
+
+Antes disso, 300 usuários direto no ml-service, por 20 s: 2 processos do uvicorn deram p95 de 1,05 s (336 req/s), e 4 deram 0,38 s (937 req/s). Por isso o padrão é 4 (`WEB_CONCURRENCY`).
+
+### Limitações
+
+- O dataset é **sintético**: um score ponderado com ruído, cortado em 4 faixas. A acurácia mede o quanto o modelo aprendeu essa regra, e não o desempenho com colaboradores reais.
+- O histórico de classificações não é guardado.
+
+### Testes
+
+- **Core:** 68 testes no total (`./mvnw clean verify`), 17 deles do RF02: caso de uso com portas mockadas, adaptador REST (contrato, ML lento, ML desligado e limite de chamadas) e rotas HTTP.
+- **ml-service:** 37 testes com pytest, sem precisar de Python na máquina:
+
+```
+docker run --rm -v "$PWD/ml-service":/srv -w /srv python:3.12-slim sh -c "pip install -q -r requirements-dev.txt && python -m pytest -p no:cacheprovider"
+```
+
+### Como testar com a aplicação rodando
+
+Subir tudo (se a porta 5432 já estiver em uso na máquina, pare o outro Postgres ou mude a porta do `db` num `docker-compose.override.yml`):
+
+```
+docker compose up --build
+```
+
+No navegador, em `http://localhost:5173`, a aba **Competências e ML**. Para ver o RNF04, pare o ML e classifique de novo:
+
+```
+docker compose stop ml-service
+```
+
+Religar:
+
+```
+docker compose start ml-service
+```
+
+Carga do RNF01:
+
+```
+docker run --rm -i --network host grafana/k6 run - < loadtest/classificacao.js
+```
+
+### Evidências
+
+Classificação da Ana com nota 78 (nível, confiança e versão do modelo):
+
+![classificação de competência](evidencias/af/rf02/01-classificacao.png)
+
+Com o ml-service parado, a classificação responde `503` com mensagem clara (RNF04):
+
+![503 com o ML parado](evidencias/af/rf02/02-503-ml-parado.png)
