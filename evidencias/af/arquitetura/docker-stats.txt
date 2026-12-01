@@ -1,0 +1,9 @@
+CONTAINER ID   NAME                       CPU %     MEM USAGE / LIMIT    MEM %     NET I/O           BLOCK I/O         PIDS
+771f69e71209   gameeducation-gateway      0.16%     497.3MiB / 15.3GiB   3.17%     22.9MB / 28.7MB   12.6MB / 393kB    78
+45b53f0871a2   gameeducation-ml           0.76%     484.3MiB / 15.3GiB   3.09%     12.4kB / 2.52kB   48.1MB / 0B       138
+652e9ed5ae59   gameeducation-ai-service   0.17%     542.8MiB / 15.3GiB   3.46%     10.4kB / 126B     77.8MB / 238kB    70
+c9a65309748a   gameeducation-app          0.16%     648.2MiB / 15.3GiB   4.14%     27.4MB / 19.8MB   25.5MB / 311kB    58
+ed2218066c55   gameeducation-frontend     0.00%     6.93MiB / 15.3GiB    0.04%     298kB / 361kB     4.62MB / 7.78MB   17
+f7f26db9e0ea   gameeducation-pgadmin      0.03%     17.75MiB / 15.3GiB   0.11%     248kB / 126B      101MB / 239MB     7
+5b5fc284af24   gameeducation-db           2.73%     37.6MiB / 15.3GiB    0.24%     13.3MB / 16.1MB   43.1MB / 86MB     16
+21d7b3001360   gameeducation-rabbitmq     0.76%     59.23MiB / 15.3GiB   0.38%     1.44MB / 1.32MB   73.4MB / 97.1MB   56
