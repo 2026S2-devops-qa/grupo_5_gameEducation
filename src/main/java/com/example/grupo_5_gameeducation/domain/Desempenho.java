@@ -6,6 +6,6 @@ import java.time.LocalDateTime;
 public record Desempenho(Long alunoId, long topicos, long comentarios, LocalDateTime primeiraParticipacao) {
 
     public long pontos() {
-        throw new UnsupportedOperationException("pontuacao ainda nao implementada");
+        return topicos * 2 + comentarios;
     }
 }
