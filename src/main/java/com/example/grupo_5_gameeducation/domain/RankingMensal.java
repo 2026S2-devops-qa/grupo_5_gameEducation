@@ -2,7 +2,7 @@ package com.example.grupo_5_gameeducation.domain;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,60 +13,41 @@ import java.util.Optional;
  */
 public class RankingMensal {
 
+    /** Mais pontos; no empate, quem ajudou mais colegas; depois, quem participou primeiro. */
+    private static final Comparator<Desempenho> ORDEM_DO_RANKING = Comparator
+            .comparingLong(Desempenho::pontos).reversed()
+            .thenComparing(Comparator.comparingLong(Desempenho::comentarios).reversed())
+            .thenComparing(Desempenho::primeiraParticipacao)
+            .thenComparing(Desempenho::alunoId);
+
     private final YearMonth mes;
-    private final Map<Long, Desempenho> desempenhos = new HashMap<>();
+    private final Map<Long, Desempenho> desempenhoPorAluno = new HashMap<>();
 
     public RankingMensal(YearMonth mes) {
         this.mes = mes;
     }
 
     public void registrar(Long alunoId, TipoParticipacao tipo, LocalDateTime quando) {
-        if (tipo == TipoParticipacao.TOPICO) {
-            incluir(new Desempenho(alunoId, 1, 0, quando));
-        } else {
-            incluir(new Desempenho(alunoId, 0, 1, quando));
-        }
+        incluir(Desempenho.de(alunoId, tipo, quando));
     }
 
     /** Inclui totais ja somados (a consulta agregada do banco). */
     public void incluir(Desempenho parcial) {
-        if (!YearMonth.from(parcial.primeiraParticipacao()).equals(mes)) {
-            throw new IllegalArgumentException("Participacao fora do mes " + mes);
-        }
-        Desempenho atual = desempenhos.get(parcial.alunoId());
-        if (atual == null) {
-            desempenhos.put(parcial.alunoId(), parcial);
-            return;
-        }
-        LocalDateTime primeira = atual.primeiraParticipacao();
-        if (parcial.primeiraParticipacao().isBefore(primeira)) {
-            primeira = parcial.primeiraParticipacao();
-        }
-        desempenhos.put(parcial.alunoId(), new Desempenho(
-                parcial.alunoId(),
-                atual.topicos() + parcial.topicos(),
-                atual.comentarios() + parcial.comentarios(),
-                primeira));
+        exigirMesDoRanking(parcial.primeiraParticipacao());
+        desempenhoPorAluno.merge(parcial.alunoId(), parcial, Desempenho::somar);
     }
 
     public List<Desempenho> classificacao() {
-        List<Desempenho> lista = new ArrayList<>(desempenhos.values());
-        lista.sort((a, b) -> {
-            if (a.pontos() != b.pontos()) {
-                return Long.compare(b.pontos(), a.pontos());
-            }
-            if (a.comentarios() != b.comentarios()) {
-                return Long.compare(b.comentarios(), a.comentarios());
-            }
-            if (!a.primeiraParticipacao().equals(b.primeiraParticipacao())) {
-                return a.primeiraParticipacao().compareTo(b.primeiraParticipacao());
-            }
-            return a.alunoId().compareTo(b.alunoId());
-        });
-        return lista;
+        return desempenhoPorAluno.values().stream().sorted(ORDEM_DO_RANKING).toList();
     }
 
     public Optional<Desempenho> vencedor() {
         return classificacao().stream().findFirst();
+    }
+
+    private void exigirMesDoRanking(LocalDateTime quando) {
+        if (!YearMonth.from(quando).equals(mes)) {
+            throw new IllegalArgumentException("Participacao fora do mes " + mes);
+        }
     }
 }
