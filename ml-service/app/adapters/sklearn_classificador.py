@@ -29,10 +29,18 @@ class ClassificadorSklearn:
         return self._estimador
 
     def prever(self, perfil: PerfilAvaliado) -> tuple[Nivel, float]:
-        probabilidades = self._estimador.predict_proba(np.array([perfil.como_vetor()]))[0]
+        probabilidades = self._probabilidades(perfil.como_vetor())
         posicao = int(np.argmax(probabilidades))
         indice_nivel = int(self._estimador.classes_[posicao])
         return Nivel.do_indice(indice_nivel), float(probabilidades[posicao])
+
+    def _probabilidades(self, vetor: list[float]) -> np.ndarray:
+        # Media das arvores, igual ao predict_proba da floresta. O predict_proba monta um executor
+        # paralelo a cada chamada, o que custa muita CPU para classificar 1 perfil so (RNF01).
+        # float32 e o tipo interno das arvores do scikit-learn.
+        amostra = np.array([vetor], dtype=np.float32)
+        soma = sum(a.predict_proba(amostra, check_input=False)[0] for a in self._estimador.estimators_)
+        return soma / len(self._estimador.estimators_)
 
 
 class TreinadorSklearn:

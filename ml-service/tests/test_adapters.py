@@ -41,6 +41,22 @@ def test_prever_devolve_nivel_valido_e_confianca_entre_0_e_1(treinado):
     assert 0 < confianca <= 1
 
 
+def test_previsao_e_igual_ao_predict_proba_da_floresta(treinado):
+    X, _ = dataset.gerar(200, semente=3)
+    esperado = treinado.estimador.predict_proba(X)
+    for linha, probabilidades in zip(X, esperado):
+        nivel, confianca = treinado.prever(
+            perfil(
+                anos_experiencia=int(linha[0]),
+                cursos_concluidos=int(linha[1]),
+                media_notas=float(linha[2]),
+                nota_avaliacao=float(linha[3]),
+            )
+        )
+        assert nivel.indice == treinado.estimador.classes_[np.argmax(probabilidades)]
+        assert confianca == pytest.approx(probabilidades.max())
+
+
 def test_perfis_extremos_caem_nas_pontas_da_escala(treinado):
     iniciante, _ = treinado.prever(perfil(anos_experiencia=0, cursos_concluidos=0, media_notas=4, nota_avaliacao=20))
     especialista, _ = treinado.prever(
