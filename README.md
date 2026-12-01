@@ -1121,3 +1121,148 @@ Classificação da Ana com nota 78 (nível, confiança e versão do modelo):
 Com o ml-service parado, a classificação responde `503` com mensagem clara (RNF04):
 
 ![503 com o ML parado](evidencias/af/rf02/02-503-ml-parado.png)
+
+## AF: RF05, solicitação e acompanhamento do treinamento de modelos
+
+Responsável: Gabriel Ferreira do Nascimento. Requisito do case: acompanhar o andamento das solicitações de treinamento de modelos. Inclui a validação do **RNF02** (aceitar solicitações de treinamento com o ML temporariamente indisponível).
+
+### O que faz
+
+O ADMIN pede um treino. O Core grava o pedido como `PENDENTE`, publica no RabbitMQ e responde `202` sem esperar o ML. O `ml-service` consome a fila, treina e devolve o andamento por outra fila. A tela atualiza a tabela a cada 3 s.
+
+```mermaid
+sequenceDiagram
+    actor A as Admin
+    participant GW as Gateway
+    participant C as Core (treinamentos)
+    participant Q as RabbitMQ
+    participant ML as ml-service
+    A->>GW: POST /api/treinamentos
+    GW->>C: só ADMIN, senão 403
+    C->>C: grava PENDENTE
+    C->>Q: solicitado (mensagem persistente)
+    Q-->>C: confirmação
+    C-->>A: 202 PENDENTE
+    Note over Q,ML: se o ML estiver fora, a mensagem espera na fila
+    Q->>ML: pedido
+    ML->>Q: status EM_ANDAMENTO
+    ML->>ML: treina e salva a nova versão
+    ML->>Q: status CONCLUIDO ou FALHOU
+    ML->>Q: ack do pedido (ou DLQ, se falhou)
+    Q->>C: status
+    C->>C: atualiza o registro
+    A->>GW: GET /api/treinamentos (a cada 3 s)
+```
+
+### Rotas (via gateway)
+
+| Método | Rota | Quem pode | Resposta |
+|---|---|---|---|
+| POST | `/api/treinamentos` | ADMIN | `202` / `400` / `403` / `503` RabbitMQ fora |
+| GET | `/api/treinamentos` | autenticado | `200`, os mais recentes primeiro |
+| GET | `/api/treinamentos/{id}` | autenticado | `200` / `404` |
+
+```json
+// POST /api/treinamentos
+{"descricao": "Retreino com novas avaliações", "amostras": 2000}
+```
+
+### Filas
+
+Exchange `ml.treinamento` (direct, durável). O Core e o `ml-service` declaram a mesma coisa, então a ordem de subida não importa.
+
+| Fila | Quem publica | Quem consome | Conteúdo |
+|---|---|---|---|
+| `ml.treinamento.solicitado` | Core | ml-service | `solicitacaoId`, `amostras`, `solicitadoPor`, `criadoEm` |
+| `ml.treinamento.status` | ml-service | Core | `solicitacaoId`, `status`, `acuracia`, `versaoModelo`, `mensagem` |
+| `ml.treinamento.solicitado.dlq` | RabbitMQ | análise manual | pedidos inválidos ou com falha no treino |
+
+### Arquitetura hexagonal
+
+| Serviço | Núcleo | Porta de saída | Adaptadores |
+|---|---|---|---|
+| Core, `treinamentos` | `TreinamentoService` | `PublicadorTreinamentoPort` | `RabbitPublicadorTreinamento` (saída), `StatusTreinamentoListener` e controller (entrada) |
+| ml-service | `domain/treinamento.py` e `application/processar_treinamento.py` | `PublicadorStatus` | `adapters/rabbit_consumer.py` (entrada e saída) |
+
+### Decisões
+
+- **Fila, e não REST:** ninguém precisa esperar o treino na tela, e o ML pode estar fora na hora do pedido. A classificação (RF02) continua REST porque a pessoa espera a resposta.
+- **O pedido não se perde:** filas duráveis, mensagem persistente em volume, confirmação do RabbitMQ antes do `202` e ack do ML só depois do treino.
+- **Grava antes de publicar:** assim o status do ML nunca chega antes de o registro existir.
+- **Entrega repetida:** um pedido que já terminou não muda mais de status.
+- **Um consumidor por vez:** dos 4 processos do ml-service, só um consome, para dois treinos não gerarem a mesma versão. Se ele cair, outro assume.
+- **Novo modelo sem reiniciar:** os outros processos carregam a nova versão em até 2 s.
+- **RabbitMQ fora:** só o pedido de treino responde `503` (e fica como `FALHOU`). O resto do Core continua.
+
+### RNF02: validação experimental
+
+Na aplicação completa, pela tela, com o `ml-service` parado:
+
+| Passo | Resultado |
+|---|---|
+| 2 pedidos de 50.000 amostras | aceitos na hora, os 2 `PENDENTE` |
+| Fila com o ML parado | 2 mensagens em `ml.treinamento.solicitado` |
+| ml-service religado cerca de 1,5 min depois | os 2 `CONCLUIDO`, versões 3 e 4, cerca de 2 s depois de ele começar a consumir |
+
+Em ambiente isolado, sem gateway e sem tela:
+
+| Situação | Resultado |
+|---|---|
+| Pedido com o ML parado | `202` em cerca de 10 ms |
+| RabbitMQ reiniciado com 2 pedidos na fila | nenhum se perdeu |
+| ML morto (`kill -9`) no meio do treino | a mensagem voltou para a fila e foi concluída depois |
+| Pedido inválido na fila | foi para a DLQ, sem travar os outros |
+| RabbitMQ parado | pedido de treino `503` em 2 s. Cursos e classificação responderam `200` |
+
+### Limitações
+
+- Gravar no banco e publicar na fila não são uma operação só. Se o Core cair entre as duas, o pedido fica `PENDENTE` sem mensagem. A correção seria o padrão outbox.
+- Uma mensagem entregue de novo pode repetir o treino e gerar uma versão a mais.
+- O dataset é sintético (ver RF02): o treino usa a quantidade de amostras pedida, não dados reais.
+
+### Testes
+
+- **Core:** 81 testes no total (`./mvnw clean verify`), 13 deles do RF05: caso de uso com a porta mockada e rotas HTTP. Não precisam de RabbitMQ.
+- **ml-service:** 54 testes no total, 17 a mais que no RF02. O comando é o mesmo do RF02.
+
+### Como testar com a aplicação rodando
+
+Subir tudo:
+
+```
+docker compose up --build
+```
+
+Em `http://localhost:5173`, entre como `admin` / `admin123` e abra a aba **Competências e ML**. Para ver o RNF02, pare o ML e solicite um treino:
+
+```
+docker compose stop ml-service
+```
+
+A fila aparece em `http://localhost:15672` (usuário e senha `gameeducation`). Religue o ML e veja o pedido virar `CONCLUIDO`:
+
+```
+docker compose start ml-service
+```
+
+### Evidências
+
+Treino concluído:
+
+![treino concluído](evidencias/af/rf05/01-concluido.png)
+
+Com o ml-service parado, os pedidos 2 e 3 são aceitos como `PENDENTE` (RNF02):
+
+![pedidos pendentes](evidencias/af/rf05/02-pendentes.png)
+
+As 2 mensagens guardadas na fila (`Ready` = 2):
+
+![fila no RabbitMQ](evidencias/af/rf05/03-fila-rabbitmq.png)
+
+Com o ML de volta, os dois pedidos são concluídos:
+
+![pedidos concluídos](evidencias/af/rf05/04-concluidos.png)
+
+A ana acompanha, mas não solicita:
+
+![ana sem o formulário](evidencias/af/rf05/05-ana-sem-botao.png)

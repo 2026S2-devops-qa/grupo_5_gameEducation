@@ -8,6 +8,7 @@ from typing import Protocol
 
 from app.domain.avaliacao import PerfilAvaliado
 from app.domain.nivel import Nivel
+from app.domain.treinamento import AtualizacaoTreinamento
 
 
 class Classificador(Protocol):
@@ -41,3 +42,9 @@ class RepositorioModelo(Protocol):
         """Versão salva no armazenamento (0 se não houver). Leitura barata, usada para
         perceber que outro processo treinou uma versão nova."""
         ...
+
+
+class PublicadorStatus(Protocol):
+    """Avisa o andamento de um treinamento para quem pediu (RF05)."""
+
+    def publicar(self, atualizacao: AtualizacaoTreinamento) -> None: ...
