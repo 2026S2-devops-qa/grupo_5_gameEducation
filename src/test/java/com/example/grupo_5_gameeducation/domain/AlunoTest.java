@@ -1,6 +1,7 @@
 package com.example.grupo_5_gameeducation.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -138,5 +139,25 @@ class AlunoTest {
         assertEquals(3, aluno.getCursosLiberados());
         assertEquals(1, aluno.getCursosConquistados());
         assertEquals(Set.of("Fundamentos de Agile Testing"), aluno.getCursosConcluidos());
+    }
+
+    /** US2 - Gabriel: o vencedor do ranking mensal ganha cursos liberados. */
+    @Test
+    @DisplayName("US2: bonus soma nos cursos liberados e nao conta como curso conquistado")
+    void deveSomarBonusNosCursosLiberados() {
+        Aluno aluno = new Aluno("Ana", Plano.BASICO, Set.of("Docker na Pratica"), 3);
+
+        aluno.bonificar(1);
+
+        assertEquals(4, aluno.getCursosLiberados());
+        assertEquals(1, aluno.getCursosConquistados());
+    }
+
+    @Test
+    @DisplayName("US2: bonus precisa ser positivo")
+    void naoDeveAceitarBonusSemCursos() {
+        Aluno aluno = new Aluno("Ana", Plano.BASICO);
+
+        assertThrows(IllegalArgumentException.class, () -> aluno.bonificar(0));
     }
 }

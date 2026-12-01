@@ -304,6 +304,11 @@ public class Aluno {
         }
     }
 
+    /** US2: cursos ganhos por bonus (ex.: vencedor do ranking do mes). */
+    public void bonificar(int quantidade) {
+        throw new UnsupportedOperationException("bonus ainda nao implementado");
+    }
+
     private boolean aprovado(double media) {
         return media > MEDIA_MINIMA_APROVACAO;
     }
