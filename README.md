@@ -813,8 +813,8 @@ graph LR
         COS[internal: ColaboradoresService] -. implementa .-> COA
     end
     AS -->|buscarPorTitulo| CTA
-    COMP["competencias (RF02, Gabriel)"] -.->|buscarPerfil| COA
-    RANK["ranking (Gabriel)"] -.->|bonificar| CA
+    COMP["competencias (RF02, Gabriel)"] -->|buscarPerfil| COA
+    RANK["ranking (Gabriel)"] -->|"nomesPorId, bonificar"| CA
 ```
 
 Na arquitetura hexagonal (seção 4 do plano), cada `*Api` é uma **porta de entrada**, o controller é o **adaptador de entrada** e a entidade/repository JPA é o **adaptador de saída**. A dependência sempre vai de `internal` para `api`, nunca o contrário, e um módulo nunca acessa o `internal` de outro.
@@ -823,7 +823,7 @@ Na arquitetura hexagonal (seção 4 do plano), cada `*Api` é uma **porta de ent
 |---|---|---|
 | `catalogo.api.CatalogoApi` | `buscarPorId`, `listar(area)`, `existe(titulo)`, `buscarPorTitulo`, `cadastrar` | `CursoController`, módulo `cursos` |
 | `colaboradores.api.ColaboradoresApi` | `buscarPerfil(id)` → `PerfilColaborador`, `buscar`, `listar`, `cadastrar` | `ColaboradorController`, módulo `competencias` (RF02) |
-| `cursos.api.CursosApi` | `criar`, `listar`, `buscarPorId`, `concluirCurso` (o ranking acrescenta `bonificar`) | `AlunoController`, módulo `ranking` |
+| `cursos.api.CursosApi` | `criar`, `listar`, `buscarPorId`, `concluirCurso`, `nomesPorId`, `bonificar` | `AlunoController`, módulo `ranking` |
 
 O `PerfilColaborador` (usado pelo RF02) traz só `id`, `nome`, `area`, `anosExperiencia`, `cursosConcluidos` e `mediaNotas`. **Não traz email**: quem só precisa do perfil não recebe dado pessoal que não vai usar.
 
@@ -1222,7 +1222,7 @@ Em ambiente isolado, sem gateway e sem tela:
 
 ### Testes
 
-- **Core:** 81 testes no total (`./mvnw clean verify`), 13 deles do RF05: caso de uso com a porta mockada e rotas HTTP. Não precisam de RabbitMQ.
+- **Core:** 81 testes até o RF05 (`./mvnw clean verify`), 13 deles do RF05: caso de uso com a porta mockada e rotas HTTP. Não precisam de RabbitMQ.
 - **ml-service:** 54 testes no total, 17 a mais que no RF02. O comando é o mesmo do RF02.
 
 ### Como testar com a aplicação rodando
@@ -1266,3 +1266,133 @@ Com o ML de volta, os dois pedidos são concluídos:
 A ana acompanha, mas não solicita:
 
 ![ana sem o formulário](evidencias/af/rf05/05-ana-sem-botao.png)
+
+## AF: Ranking mensal do fórum (US2)
+
+Responsável: Gabriel Ferreira do Nascimento. Implementa a US2 (seção 1), a regra de negócio que na AC2 existia só como cenário BDD.
+
+### O que faz
+
+Cada tópico no fórum vale 2 pontos e cada comentário vale 1. No fim do mês, o ADMIN fecha o ranking e o vencedor ganha 1 curso liberado, uma única vez. O desempate é por mais comentários e, depois, por quem participou primeiro.
+
+```mermaid
+sequenceDiagram
+    participant A as ADMIN
+    participant G as Gateway
+    participant R as Core: módulo ranking
+    participant D as Domínio: RankingMensal
+    participant C as Core: módulo cursos (CursosApi)
+    A->>G: POST /api/ranking/fechamentos/2026-11 (JWT)
+    G->>R: repassa com a identidade
+    R->>D: totais do mês por aluno
+    D-->>R: vencedor
+    R->>R: grava o fechamento (mês único no banco)
+    R->>C: bonificar(vencedor, 1 curso)
+    R-->>A: 200 com o vencedor
+```
+
+### Cenários BDD
+
+| # | Dado que | E | Quando | E | Então | E |
+|---|---|---|---|---|---|---|
+| 1 | a Ana escreveu 2 tópicos | a Bia fez 3 comentários | o ranking for calculado | (sem etapa E) | a Ana deve ter 4 pontos e a Bia 3 | a Ana deve ser a vencedora |
+| 2 | a Ana escreveu 1 tópico | a Bia fez 2 comentários, com os mesmos 2 pontos | o ranking for calculado | (sem etapa E) | a Bia deve vencer | (sem etapa E) |
+| 3 | a Ana e a Bia têm os mesmos tópicos e comentários | a Bia participou primeiro no mês | o ranking for calculado | (sem etapa E) | a Bia deve vencer | (sem etapa E) |
+| 4 | o mês já foi fechado | o vencedor já recebeu 1 curso | o ADMIN fechar o mesmo mês de novo | (sem etapa E) | o sistema deve recusar com `409` | o vencedor não recebe outro curso |
+
+Os cenários 1 a 3 estão em `RankingMensalTest` (domínio) e o 4 em `RankingServiceTest` e `RankingApiTest`.
+
+### TDD
+
+Cada etapa do ciclo do domínio é um commit, com os mesmos 14 testes (`RankingMensalTest` e `AlunoTest`).
+
+| Etapa | Commit | Resultado |
+|---|---|---|
+| RED | `d883687` | 10 de 14 falham: o ranking e o bônus ainda não existem |
+| GREEN | `82a69a0` | 14 de 14 passam, domínio com 100% de cobertura |
+| REFACTOR | `b14f727` | 14 de 14 passam, cobertura mantida em 100%. Pontos viraram constantes e o desempate virou um `Comparator` |
+
+RED:
+
+![RED](evidencias/af/ranking/01-red.png)
+
+GREEN:
+
+![GREEN](evidencias/af/ranking/02-green.png)
+
+![Cobertura GREEN](evidencias/af/ranking/02-green-jacoco.png)
+
+REFACTOR:
+
+![REFACTOR](evidencias/af/ranking/03-refactor.png)
+
+![Cobertura REFACTOR](evidencias/af/ranking/03-refactor-jacoco.png)
+
+### Rotas (via gateway)
+
+| Método | Rota | Quem | Respostas |
+|---|---|---|---|
+| POST | `/api/ranking/participacoes` | autenticado | `201`, `400` tipo inválido, `404` aluno inexistente |
+| GET | `/api/ranking?mes=AAAA-MM&top=10` | autenticado | `200`, `400` mês ou top inválido (top de 1 a 100) |
+| POST | `/api/ranking/fechamentos/{mes}` | ADMIN | `200`, `400` mês não terminado ou sem participação, `403`, `409` já fechado |
+
+Sem `mes`, o GET devolve o mês atual. Sem token, todas respondem `401`.
+
+### Decisões
+
+- **Só fecha mês que já terminou:** a participação entra sempre no mês atual, então o resultado de um mês fechado não muda mais.
+- **Bônus uma única vez:** o mês é único no banco, e o fechamento e o bônus ficam na mesma transação. Com 8 fechamentos ao mesmo tempo no Postgres, 1 respondeu `200`, 7 responderam `409` e o vencedor ganhou só 1 curso.
+- **Regra no domínio, soma no banco:** pontos e desempate ficam em `RankingMensal`, sem framework. O Postgres só soma tópicos e comentários por aluno.
+- **Módulo isolado:** o `ranking` usa `cursos` só pelo contrato `CursosApi`, conferido pelo ArchUnit.
+- **Horário de Brasília:** o mês vira no fuso `America/Sao_Paulo`, e não em UTC.
+
+### Escalabilidade: validação experimental
+
+Responde ao ASR de escalabilidade do ADR-001. k6 com 300 usuários lendo e 50 registrando por 1 minuto, com 1 s de pausa por usuário, pelo caminho real (gateway, Core e Postgres), tudo na mesma máquina (i5-13450HX, 15 GB). Meta: p95 menor que 2 s.
+
+| Cenário | p95 leitura | p95 escrita | Falhas | Vazão |
+|---|---|---|---|---|
+| Banco da demonstração | 12 ms | 15 ms | 0 de 21.002 | 344 req/s |
+| Mais 1 milhão de participações em 12 meses, **com** índice | 20 ms | 18 ms | 0% | 346 req/s |
+| Mesmo volume, **sem** índice | 902 ms | 825 ms | 0% | 204 req/s |
+
+A primeira linha está em [07-k6-ranking.txt](evidencias/af/ranking/07-k6-ranking.txt). As outras duas vêm de um ambiente isolado, sem log guardado. O índice em `(registrada_em, aluno_id)` faz o banco ler só o mês pedido. Com essa folga, não há métrica que justifique tirar o ranking do monólito (ADR-AF).
+
+Rodar a carga (cria cerca de 3 mil participações no mês atual):
+
+```
+docker run --rm -i --network host grafana/k6 run - < loadtest/ranking.js
+```
+
+### Limitações
+
+- Não existe um fórum de verdade: a tela registra a participação, e o aluno é escolhido no formulário, sem ligação com o login.
+- O fechamento é feito pelo ADMIN, não é agendado.
+- O prêmio é só o curso. Converter em saldo ou criptomoeda (US2) ficou fora.
+- O teste de carga usou até 350 usuários simultâneos em uma máquina, não os 100.000 usuários do cenário do ADR-001.
+
+### Testes
+
+106 testes no Core (`./mvnw clean verify`), 25 a mais que no RF05: 8 do ranking e 2 do bônus no domínio, 10 do serviço e 5 das rotas HTTP.
+
+### Como testar com a aplicação rodando
+
+```
+docker compose up --build
+```
+
+Em `http://localhost:5173`, entre como `ana` / `ana123`, abra a aba **Ranking** e registre uma participação. Depois entre como `admin` / `admin123`, escolha o mês anterior (o seed já cria um empate em 10 pontos) e clique em **Fechar**. Fechar de novo mostra o `409`.
+
+### Evidências
+
+A ana registra um tópico e não vê o "Fechar mês":
+
+![participação da ana](evidencias/af/ranking/04-participacao.png)
+
+Empate em 10 pontos: o Rafael vence por ter mais comentários e ganha 1 curso:
+
+![fechamento do mês](evidencias/af/ranking/05-fechamento.png)
+
+Fechar o mesmo mês de novo é recusado:
+
+![409 ao fechar de novo](evidencias/af/ranking/06-409.png)

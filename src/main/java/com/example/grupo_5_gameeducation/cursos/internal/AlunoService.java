@@ -9,7 +9,12 @@ import com.example.grupo_5_gameeducation.cursos.api.CriarAlunoRequest;
 import com.example.grupo_5_gameeducation.cursos.api.CursosApi;
 import com.example.grupo_5_gameeducation.domain.Aluno;
 import com.example.grupo_5_gameeducation.domain.Curso;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class AlunoService implements CursosApi {
+
+    private static final Logger log = LoggerFactory.getLogger(AlunoService.class);
 
     private final AlunoRepository alunoRepository;
     private final CatalogoApi catalogo;
@@ -61,6 +68,23 @@ public class AlunoService implements CursosApi {
         aluno.concluir(new Curso(curso.titulo()), request.media());
         entity.atualizarEstado(aluno);
         return AlunoMapper.paraResponse(alunoRepository.save(entity));
+    }
+
+    @Override
+    public Map<Long, String> nomesPorId(Collection<Long> ids) {
+        return alunoRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(AlunoEntity::getId, AlunoEntity::getNome));
+    }
+
+    @Override
+    @Transactional
+    public void bonificar(Long alunoId, int quantidade, String motivo) {
+        AlunoEntity entity = buscarEntidade(alunoId);
+        Aluno aluno = entity.paraDominio();
+        aluno.bonificar(quantidade);
+        entity.atualizarEstado(aluno);
+        alunoRepository.save(entity);
+        log.info("Aluno {} ganhou {} curso(s): {}", alunoId, quantidade, motivo);
     }
 
     private AlunoEntity buscarEntidade(Long id) {

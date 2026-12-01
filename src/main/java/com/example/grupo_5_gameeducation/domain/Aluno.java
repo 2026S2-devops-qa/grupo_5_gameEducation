@@ -276,6 +276,7 @@ public class Aluno {
 
     private static final double MEDIA_MINIMA_APROVACAO = 7.0;
     private static final int CURSOS_LIBERADOS_POR_APROVACAO = 3;
+    private static final int BONUS_MINIMO = 1;
 
     private final String nome;
     private final Plano plano;
@@ -302,6 +303,14 @@ public class Aluno {
         if (aprovado(media)) {
             cursosLiberados += CURSOS_LIBERADOS_POR_APROVACAO;
         }
+    }
+
+    /** US2: cursos ganhos por bonus (ex.: vencedor do ranking do mes). */
+    public void bonificar(int quantidade) {
+        if (quantidade < BONUS_MINIMO) {
+            throw new IllegalArgumentException("O bonus precisa ser de pelo menos " + BONUS_MINIMO + " curso.");
+        }
+        cursosLiberados += quantidade;
     }
 
     private boolean aprovado(double media) {
