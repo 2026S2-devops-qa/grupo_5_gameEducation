@@ -8,7 +8,7 @@
 | Gabriel Ferreira do Nascimento (tech lead) | 236085 | RF02 e RF05, mais o Ranking (US2) |
 | João Guilherme Volta Kinol | 235255 | RF03 e RF04 |
 
-> Esta é a branch `af`, com a entrega da AF. A `main` guarda o estado entregue na AC2.
+> Entrega da AF. Cada requisito foi desenvolvido em branch própria, mergeado na `af` e depois na `main` pelo tech lead. O estado entregue na AC2 está preservado na branch [`ac2`](../../tree/ac2).
 
 **Sumário:** [1. Problema](#1-o-problema-e-os-requisitos) · [2. Como rodar](#2-como-rodar) · [3. C4](#3-arquitetura-c4) · [4. Microsserviços e gateway](#4-microsserviços-e-api-gateway) · [5. Hexagonal](#5-arquitetura-hexagonal) · [6. Síncrono e assíncrono](#6-comunicação-síncrona-e-assíncrona) · [7. Requisitos](#7-requisitos-implementados) · [8. Validação](#8-validação-dos-atributos-de-qualidade) · [9. Feedback da AC2](#9-atendimento-ao-feedback-da-ac2) · [10. Limitações](#10-limitações) · [11. Considerações finais](#11-considerações-finais)
 

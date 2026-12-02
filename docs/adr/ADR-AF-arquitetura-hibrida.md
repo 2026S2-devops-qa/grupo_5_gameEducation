@@ -2,7 +2,7 @@
 
 - **Origem:** Avaliação Final (AF), Estudo de Caso 1, item e) "Registro da decisão arquitetural"
 - **Data:** 2026-11-18
-- **Status:** aceita e implementada (branch `af`)
+- **Status:** aceita e implementada (branches `af` e `main`)
 - **Relacionado:** [ADR-001](ADR-001-monolito-modular.md) (monólito modular, Desafio 1)
 
 ## Contexto
