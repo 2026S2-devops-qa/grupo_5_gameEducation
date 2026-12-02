@@ -1,336 +1,407 @@
-# Gamificação para Engajamento de Educação Continuada
+# GameEducation
 
-Projeto da disciplina DevOps e QA, Exercício A1: especificação e desenvolvimento de software com ATDD (BDD mais TDD).
+**Plataforma de Educação Corporativa Inteligente.** Avaliação Final (AF) da disciplina DevOps e QA, entregue em 01/12/2026.
 
-A ideia é implementar uma funcionalidade inteira guiada por testes de aceitação. Primeiro a gente escreve a User Story, depois cada integrante deriva um cenário BDD dela, e só então roda o ciclo TDD (RED, GREEN, REFACTOR) em cima da classe de domínio. As outras camadas da aplicação vêm depois, já com a regra de negócio testada.
+| Integrante | RA | Requisitos na AF |
+|---|---|---|
+| Bruno da Silveira Escanhoela | 236793 | RNF03 e RF01 |
+| Gabriel Ferreira do Nascimento (tech lead) | 236085 | RF02 e RF05, mais o Ranking (US2) |
+| João Guilherme Volta Kinol | 235255 | RF03 e RF04 |
 
-## Estudo de caso
+> Esta é a branch `af`, com a entrega da AF. A `main` guarda o estado entregue na AC2.
 
-Uma plataforma vende cursos online e EAD no modelo de assinatura. O aluno paga um valor mensal e tem acesso a um conjunto de cursos na assinatura básica.
+**Sumário:** [1. Problema](#1-o-problema-e-os-requisitos) · [2. Como rodar](#2-como-rodar) · [3. C4](#3-arquitetura-c4) · [4. Microsserviços e gateway](#4-microsserviços-e-api-gateway) · [5. Hexagonal](#5-arquitetura-hexagonal) · [6. Síncrono e assíncrono](#6-comunicação-síncrona-e-assíncrona) · [7. Requisitos](#7-requisitos-implementados) · [8. Validação](#8-validação-dos-atributos-de-qualidade) · [9. Feedback da AC2](#9-atendimento-ao-feedback-da-ac2) · [10. Limitações](#10-limitações) · [11. Considerações finais](#11-considerações-finais)
 
-* A cada curso terminado com média acima de 7,0, o aluno ganha direito a mais 3 cursos.
-* O aluno que mais escreve tópicos no fórum e ajuda colegas com comentários ganha 1 curso no fim do mês.
-* Ao conquistar 12 cursos, o plano passa a Premium. O aluno recebe voucher para participar de projetos reais durante os cursos e 3 moedas, que podem virar novos cursos, saldo acumulado ou criptomoeda.
+## 1. O problema e os requisitos
 
-## Integrantes
+Uma empresa de educação corporativa quer uma plataforma em que os colaboradores avaliem suas competências, recebam recomendações personalizadas de cursos e acompanhem a própria evolução, com IA e com uma equipe pequena de desenvolvimento.
 
-| Integrante | RA |
-|---|---|
-| Bruno da Silveira Escanhoela | 236793 |
-| Gabriel Ferreira do Nascimento | 236085 |
-| João Guilherme Volta Kinol | 235255 |
+| ID | Requisito | Responsável | Pull request | Seção |
+|---|---|---|---|---|
+| RF01 | Cadastro e consulta de colaboradores e cursos | Bruno | [#3](../../pull/3) | [RF01](#af-rf01-cadastro-e-consulta-de-colaboradores-e-cursos) |
+| RF02 | Classificar o nível de competência com ML | Gabriel | [#6](../../pull/6) | [RF02](#af-rf02-classificação-do-nível-de-competência-com-ml) |
+| RF03 | Recomendar cursos com RAG | João | [#4](../../pull/4) | [RF03](#af-rf03-recomendação-de-cursos-com-rag-spring-ai) |
+| RF04 | Agentes de IA com autorização do usuário | João | [#5](../../pull/5) | [RF04](#af-rf04-agentes-de-ia-com-autorização-do-usuário) |
+| RF05 | Solicitar e acompanhar o treinamento de modelos | Gabriel | [#7](../../pull/7) | [RF05](#af-rf05-solicitação-e-acompanhamento-do-treinamento-de-modelos) |
+| US2 | Ranking mensal do fórum (feedback da AC2) | Gabriel | [#8](../../pull/8) | [Ranking](#af-ranking-mensal-do-fórum-us2) |
+| RNF01 | 95% das classificações em até 2 s, com 300 usuários simultâneos | Gabriel | [#6](../../pull/6) | [RNF01](#rnf01-validação-experimental) |
+| RNF02 | Aceitar treinos com o ML fora do ar | Gabriel | [#7](../../pull/7) | [RNF02](#rnf02-validação-experimental) |
+| RNF03 | Proteger dados pessoais e controlar o acesso dos agentes | Bruno (e João nos agentes) | [#2](../../pull/2) | [RNF03](#af-rnf03-api-gateway-jwt-e-controle-de-acesso) |
+| RNF04 | Evoluir a IA sem comprometer cadastro e consulta | decisão de arquitetura | - | [4](#4-microsserviços-e-api-gateway) |
+| RNF05 | Custo compatível com uma equipe reduzida | decisão de arquitetura | - | [8](#8-validação-dos-atributos-de-qualidade) |
 
-## Stack
+Cada RF, o RNF03 e o Ranking tiveram branch própria e pull request para a `af`, com merge feito pelo tech lead. O RNF01 e o RNF02 foram medidos nos PRs do RF02 e do RF05.
+
+O que veio antes continua funcionando e documentado: [AC1 (ATDD: BDD e TDD)](docs/ac1-atdd.md), [registro arquitetural da AC2](docs/arquitetura/README.md), [ADR-001](docs/adr/ADR-001-monolito-modular.md) e [ADR-AF](docs/adr/ADR-AF-arquitetura-hibrida.md).
+
+## 2. Como rodar
+
+```
+docker compose up --build
+```
+
+| O quê | Endereço | Acesso |
+|---|---|---|
+| Aplicação | http://localhost:5173 | `admin` / `admin123`, `ana` / `ana123`, `carlos` / `carlos123` |
+| API (gateway) | http://localhost:8080 | JWT de `POST /auth/login` |
+| Swagger do Core | http://localhost:8080/swagger-ui.html | botão **Authorize** |
+| Painel do RabbitMQ | http://localhost:15672 | `gameeducation` / `gameeducation` |
+| pgAdmin | http://localhost:5050 | sem login. Senha do banco: `gameeducation` |
+
+A IA (RF03 e RF04) precisa de uma chave de LLM. Copie o `.env.example` para `.env` e preencha `OPENAI_API_KEY`. Sem a chave, tudo sobe igual e só as rotas de IA respondem `503`.
+
+- **Gemini (usado pelo grupo):** preencha as 4 variáveis [desta seção](#provedor-usado-nos-testes-do-grupo-gemini-gratuito).
+- **OpenAI:** use também `RAG_SIMILARIDADE_MINIMA=0.3`. Com o padrão (`0.6`, medido com o Gemini), o RAG pode responder que não encontrou nada.
+
+As portas 5173, 8080, 5432, 5050 e 15672 precisam estar livres.
 
 | Camada | Tecnologia |
 |---|---|
-| Linguagem e build | Java 17, Maven, Spring Boot 4.1.1 |
-| Web e API | Spring Web (MVC) |
-| Persistência | Spring Data JPA |
-| Banco local e de testes | H2 |
-| Banco em container | PostgreSQL com pgAdmin |
-| Documentação da API | springdoc-openapi (Swagger UI) |
-| Testes | JUnit 5 e JaCoCo para cobertura |
-| BDD executável (opcional) | Cucumber |
-| Front-end | JavaScript + Vue 3 (CDN) |
-| Empacotamento e execução | Docker e Docker Compose |
+| Front-end | Vue 3 (CDN) e Nginx |
+| Gateway | Spring Cloud Gateway e Spring Security (JWT) |
+| Core | Java 17, Spring Boot 4.1.1, Spring Data JPA, Spring AMQP |
+| ai-service | Spring Boot 4.1.3 e Spring AI 2.0.3 |
+| ml-service | Python 3.12, FastAPI e scikit-learn |
+| Dados e mensagens | PostgreSQL 16, RabbitMQ 3.13, H2 em arquivo e SimpleVectorStore |
+| Qualidade | JUnit 5, ArchUnit, JaCoCo, pytest e k6 |
 
-## 1. User Stories, uma por integrante
+## 3. Arquitetura (C4)
 
-A priorização segue engenharia de requisitos: essencial, importante e desejável.
+### Nível 1: Contexto
 
-### US1, escrita por Bruno da Silveira Escanhoela. Prioridade: essencial
+```mermaid
+graph TB
+    colab["<b>Colaborador</b><br/>[Pessoa]<br/>Avalia competências, pede<br/>recomendações e orientação"]
+    admin["<b>Administrador</b><br/>[Pessoa]<br/>Cadastra cursos e colaboradores,<br/>treina modelos e fecha o ranking"]
+    sis["<b>GameEducation</b><br/>[Sistema]<br/>Plataforma de educação<br/>corporativa inteligente"]
+    llm["<b>API de LLM</b><br/>[Sistema externo]<br/>Gemini ou OpenAI:<br/>chat e embeddings"]
+    colab -->|usa pelo navegador| sis
+    admin -->|usa pelo navegador| sis
+    sis -->|gera textos e embeddings, HTTPS| llm
+    classDef pessoa fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef sistema fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef externo fill:#6b6b6b,stroke:#4a4a4a,color:#ffffff
+    class colab,admin pessoa
+    class sis sistema
+    class llm externo
+```
 
-| EU COMO | PRECISO OU QUERO | PARA |
-|---|---|---|
-| aluno assinante do plano básico da plataforma de educação continuada | que, ao concluir um curso com média final acima de 7,0, sejam liberados automaticamente 3 novos cursos | continuar minha trilha de aprendizado sem custo adicional e ser recompensado pelo meu desempenho |
+### Nível 2: Contêineres
 
-### US2, escrita por Gabriel Ferreira do Nascimento. Prioridade: importante
+```mermaid
+graph TB
+    user["<b>Colaborador / Administrador</b><br/>[Pessoa, no navegador]"]
+    subgraph plataforma["Limite de implantação: docker compose (uma máquina, rede interna)"]
+        fe["<b>Front-end</b><br/>[Vue 3 + Nginx, :5173]<br/>Entrega a tela"]
+        gw["<b>API Gateway</b><br/>[Spring Cloud Gateway, :8080]<br/>Única entrada da API: JWT, papéis, CORS"]
+        core["<b>Core</b><br/>[Spring Boot, :8081 interno]<br/>Monólito modular com 6 módulos"]
+        ai["<b>ai-service</b><br/>[Spring Boot + Spring AI, :8082 interno]<br/>RAG e agentes"]
+        ml["<b>ml-service</b><br/>[FastAPI + scikit-learn, :8000 interno]<br/>Classificação e treino"]
+        mq[("<b>RabbitMQ</b><br/>[:5672 interno, painel :15672]<br/>Filas do treinamento")]
+        pg[("<b>PostgreSQL</b><br/>[:5432]<br/>Banco do Core")]
+        vec[("<b>Volume aidata</b><br/>[SimpleVectorStore e H2]<br/>Embeddings e ações dos agentes")]
+        model[("<b>Volume mlmodels</b><br/>[joblib]<br/>Modelos treinados")]
+    end
+    llm["<b>API de LLM</b><br/>[Sistema externo]"]
+    user -->|abre a tela, HTTP| fe
+    user -->|chamadas da tela, REST + JWT| gw
+    gw -->|"/api/**, REST"| core
+    gw -->|"/api/ia/**, REST"| ai
+    core -->|classificar, REST| ml
+    ai -->|tools dos agentes, REST| core
+    core -.->|pedido de treino, AMQP| mq
+    mq -.->|entrega o pedido| ml
+    ml -.->|status do treino, AMQP| mq
+    mq -.->|entrega o status| core
+    core -->|JPA| pg
+    ai --> vec
+    ml --> model
+    ai -->|HTTPS| llm
+    classDef pessoa fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef cont fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef dado fill:#2a6f97,stroke:#1c4d69,color:#ffffff
+    classDef externo fill:#6b6b6b,stroke:#4a4a4a,color:#ffffff
+    class user pessoa
+    class fe,gw,core,ai,ml cont
+    class mq,pg,vec,model dado
+    class llm externo
+```
 
-| EU COMO | PRECISO OU QUERO | PARA |
-|---|---|---|
-| aluno participante do fórum da plataforma | receber 1 curso ao final do mês quando eu for o aluno que mais escreveu tópicos e ajudou colegas com comentários | acessar benefícios exclusivos e converter meu esforço em novos cursos, saldo acumulado ou criptomoeda |
+**Legenda:** linha cheia = síncrono, linha tracejada = assíncrono, cinza = externo. O `pgAdmin` (:5050) é só apoio e fica fora do desenho.
 
-### US3, escrita por João Guilherme Volta Kinol. Prioridade: desejável
+**Arquitetura atual x planejada.** Tudo o que aparece nos diagramas desta seção **está implementado e roda** com o `docker compose up --build`. O que foi planejado e ainda não existe:
 
-| EU COMO | PRECISO OU QUERO | PARA |
-|---|---|---|
-| aluno assinante que acumulou conquistas | que, ao atingir 12 cursos conquistados, meu plano seja promovido para Premium, com voucher para projetos reais e 3 moedas | obter benefícios exclusivos e converter as moedas em novos cursos, acúmulo ou criptomoeda |
-
-## 2. User Story escolhida: US1 (Bruno)
-
-É o requisito essencial da gamificação. É a regra que gera os cursos conquistados que alimentam a US3 (o contador de 12 cursos) e que dá sentido à recompensa da US2. A regra é objetiva e mensurável (média acima de 7,0 gera 3 cursos), então é totalmente testável e entrega uma funcionalidade válida de ponta a ponta: concluir curso, avaliar média, liberar créditos.
-
-As US2 e US3 dependem, direta ou indiretamente, do contador alimentado por essa regra. Começar por ela destrava as demais e não depende de fechamento mensal nem de ranking de fórum, que são regras com dependência temporal e mais difíceis de automatizar no primeiro ciclo.
-
-### Glossário do domínio
-
-| Termo | O que significa |
+| Planejado | Situação |
 |---|---|
-| Curso concluído ou conquistado (`cursosConquistados`) | curso que o aluno terminou, registrado via `concluir(curso, media)`. Conta independentemente da média. |
-| Curso liberado (`cursosLiberados`) | bônus de 3 cursos creditado a cada curso concluído com média acima de 7,0. |
+| Conquistas e recompensas (US3) | só especificado na AC1, sem código |
+| Ranking como serviço próprio (Alternativa C do ADR-001) | não feito: o k6 não mostrou gargalo |
+| Cadastro de usuários | não feito: usuários fixos no gateway |
+| Vector store em banco (pgvector) | não feito: são 5 documentos |
 
-## 3. Cenários BDD da US1, um por integrante
+### Nível 3: Componentes do Core
 
-Formato: Dado que ... (E ...) Quando ... (E ...) Então ... (E ...). A etapa "E" é opcional.
+Cada módulo tem `api/` (contrato público) e `internal/` (implementação). As setas são as dependências reais no código, sempre para o `api/` do outro módulo.
 
-### Cenário 1, escrito por Bruno da Silveira Escanhoela
-
-| Dado que | E | Quando | E | Então | E |
-|---|---|---|---|---|---|
-| o aluno possui assinatura básica ativa | concluiu o curso "Fundamentos de Agile Testing" | a média final registrada for 8,5 | a conclusão for validada pela plataforma | o sistema deve liberar 3 novos cursos para o aluno | o total de cursos conquistados deve ser 1 |
-
-### Cenário 2, escrito por Gabriel Ferreira do Nascimento
-
-| Dado que | E | Quando | E | Então | E |
-|---|---|---|---|---|---|
-| o aluno possui assinatura básica ativa | concluiu o curso "Introdução a DevOps" | a média final registrada for menor ou igual a 7,0 (6,5 e 7,0) | a conclusão for validada pela plataforma | nenhum curso adicional deve ser liberado | o aluno permanece com 0 cursos liberados |
-
-### Cenário 3, escrito por João Guilherme Volta Kinol
-
-| Dado que | E | Quando | E | Então | E |
-|---|---|---|---|---|---|
-| o aluno concluiu o curso "Qualidade de Software" com média 9,0 | já recebeu os 3 cursos referentes a essa conclusão | a conclusão do mesmo curso for registrada novamente | (sem etapa E) | a liberação não deve ocorrer uma segunda vez | o aluno continua com 3 cursos liberados e 1 curso conquistado |
-
-## 4. TDD, um teste para cada cenário BDD
-
-O mesmo teste percorre as três etapas do ciclo. No RED, `Aluno.java` é um stub e os três testes falham. No GREEN, entra a implementação mais simples que faz cada teste passar. No REFACTOR (blue), o código é limpo sem mudar o comportamento e os testes seguem verdes.
-
-Os testes ficam em `src/test/java/com/example/grupo_5_gameeducation/domain/AlunoTest.java`, no padrão AAA (Arrange, Act, Assert). `getCursosConquistados()` devolve o tamanho do conjunto de cursos concluídos.
-
-### Cenário 1, Bruno da Silveira Escanhoela
-
-Teste (RED):
-
-```java
-@Test
-@DisplayName("Cenario 1 (Bruno): media acima de 7,0 libera 3 novos cursos")
-void deveLiberarTresCursosQuandoMediaAcimaDeSete() {
-    // ARRANGE
-    Aluno aluno = new Aluno("Bruno da Silveira Escanhoela", Plano.BASICO);
-    Curso curso = new Curso("Fundamentos de Agile Testing");
-    // ACTION
-    aluno.concluir(curso, 8.5);
-    // ASSERT
-    assertEquals(3, aluno.getCursosLiberados());
-    assertEquals(1, aluno.getCursosConquistados());
-}
+```mermaid
+graph TB
+    gw["<b>API Gateway</b>"]
+    subgraph core["Core [Spring Boot]"]
+        subgraph negocio["Módulos de negócio"]
+            colab["<b>colaboradores</b><br/>ColaboradoresApi<br/>Cadastro e perfil (RF01)"]
+            cat["<b>catalogo</b><br/>CatalogoApi<br/>Catálogo de cursos (RF01)"]
+            cursos["<b>cursos</b><br/>CursosApi<br/>Conclusão e bônus (US1)"]
+            rank["<b>ranking</b><br/>RankingApi<br/>Ranking mensal (US2)"]
+            comp["<b>competencias</b><br/>CompetenciasApi<br/>Classificação (RF02)"]
+            trei["<b>treinamentos</b><br/>TreinamentosApi<br/>Treino de modelos (RF05)"]
+        end
+        dom["<b>domain</b><br/>Aluno, RankingMensal, Desempenho<br/>Regras sem framework"]
+        com["<b>comum</b><br/>Identidade e erros, usado por todos"]
+    end
+    ml["<b>ml-service</b>"]
+    mq[("<b>RabbitMQ</b>")]
+    pg[("<b>PostgreSQL</b>")]
+    gw -->|REST| negocio
+    cursos --> cat
+    colab --> cat
+    comp --> colab
+    comp --> cat
+    rank --> cursos
+    cursos --> dom
+    rank --> dom
+    negocio --> com
+    comp -->|ClassificadorPort, REST| ml
+    trei -.->|PublicadorTreinamentoPort, AMQP| mq
+    mq -.->|status| trei
+    negocio -->|JPA| pg
+    classDef comp fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef nucleo fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fora fill:#6b6b6b,stroke:#4a4a4a,color:#ffffff
+    class colab,cat,cursos,rank,comp,trei comp
+    class dom,com nucleo
+    class gw,ml,mq,pg fora
 ```
 
-Implementação mais simples que faz o teste passar (GREEN):
+O `competencias` é o único módulo sem tabela própria: ele não guarda as classificações.
 
-```java
-private final Set<String> cursosConcluidos = new HashSet<>();
-private int cursosLiberados;
+### Nível 3: Componentes do ai-service
 
-public void concluir(Curso curso, double media) {
-    cursosConcluidos.add(curso.getTitulo());
-    if (media > 7.0) {
-        cursosLiberados += 3;
+```mermaid
+graph LR
+    gw["<b>API Gateway</b>"]
+    subgraph ai["ai-service [Spring Boot + Spring AI]"]
+        subgraph entrada["Adaptadores de entrada"]
+            rc["RecomendacaoController"]
+            ac["AgenteController"]
+            tools["FerramentasOrientacao<br/>(tools do agente)"]
+        end
+        subgraph nucleo["Núcleo: application e domain"]
+            rs["RecomendacaoService<br/>RAG (RF03)"]
+            os["OrientacaoService<br/>agente (RF04)"]
+            as["AcoesService<br/>propor, autorizar, negar"]
+            p1{{"BaseConhecimento"}}
+            p2{{"ModeloLinguagem"}}
+            p3{{"CoreGateway"}}
+            p4{{"RepositorioAcoes"}}
+            p5{{"FabricaDeFerramentas"}}
+        end
+        subgraph saida["Adaptadores de saída"]
+            vs["VectorStoreBaseConhecimento"]
+            sa["SpringAiModeloLinguagem"]
+            cg["RestCoreGateway"]
+            jp["JpaRepositorioAcoes"]
+        end
+    end
+    vec[("Vector store")]
+    llm["API de LLM"]
+    core["Core"]
+    h2[("H2 em arquivo")]
+    gw --> rc --> rs
+    gw --> ac
+    ac --> os
+    ac --> as
+    rs --> p1
+    rs --> p2
+    os --> p2
+    os --> p5
+    tools -.->|implementa| p5
+    tools --> as
+    tools --> p1
+    tools --> p3
+    as --> p3
+    as --> p4
+    vs -.->|implementa| p1
+    sa -.->|implementa| p2
+    cg -.->|implementa| p3
+    jp -.->|implementa| p4
+    vs --> vec
+    sa --> llm
+    cg --> core
+    jp --> h2
+    classDef comp fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef porta fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fora fill:#6b6b6b,stroke:#4a4a4a,color:#ffffff
+    class rc,ac,tools,rs,os,as,vs,sa,cg,jp comp
+    class p1,p2,p3,p4,p5 porta
+    class gw,vec,llm,core,h2 fora
+```
+
+Hexágonos verdes são as portas. O núcleo depende só delas.
+
+### Nível 3: Componentes do ml-service
+
+```mermaid
+graph LR
+    core["<b>Core</b>"]
+    mq[("<b>RabbitMQ</b>")]
+    subgraph ml["ml-service [FastAPI]"]
+        subgraph entrada["Adaptadores de entrada"]
+            http["http_api<br/>POST /classificar"]
+            rab["rabbit_consumer<br/>consome e publica"]
+        end
+        subgraph nucleo["Núcleo: application e domain"]
+            cl["ClassificarCompetencia"]
+            pt["ProcessarTreinamento"]
+            tr["TreinarModelo"]
+            mu["ModeloEmUso"]
+            q1{{"Classificador"}}
+            q2{{"Treinador"}}
+            q3{{"RepositorioModelo"}}
+            q4{{"PublicadorStatus"}}
+        end
+        subgraph saida["Adaptadores de saída"]
+            sk["sklearn_classificador<br/>RandomForest"]
+            jb["joblib_repositorio"]
+        end
+    end
+    vol[("Volume mlmodels")]
+    core -->|REST| http --> cl --> mu
+    mq -.->|pedido| rab --> pt --> tr
+    mu --> q1
+    mu --> q3
+    tr --> q2
+    tr --> q3
+    tr --> mu
+    pt --> q4
+    sk -.->|implementa| q1
+    sk -.->|implementa| q2
+    jb -.->|implementa| q3
+    rab -.->|implementa| q4
+    rab -.->|status| mq
+    jb --> vol
+    classDef comp fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef porta fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fora fill:#6b6b6b,stroke:#4a4a4a,color:#ffffff
+    class http,rab,cl,pt,tr,mu,sk,jb comp
+    class q1,q2,q3,q4 porta
+    class core,mq,vol fora
+```
+
+### Nível 4: Código (domínio)
+
+```mermaid
+classDiagram
+    class Aluno {
+        -int cursosLiberados
+        +concluir(Curso, double)
+        +bonificar(int)
     }
-}
-```
-
-Resultado: `getCursosLiberados()` igual a 3 e `getCursosConquistados()` igual a 1. Esperado igual ao obtido, teste verde.
-
-### Cenário 2, Gabriel Ferreira do Nascimento
-
-Teste (RED):
-
-```java
-@Test
-@DisplayName("Cenario 2 (Gabriel): media menor ou igual a 7,0 nao libera cursos")
-void naoDeveLiberarCursosQuandoMediaNaoSuperaSete() {
-    // ARRANGE
-    Aluno alunoMedia65 = new Aluno("Gabriel Ferreira do Nascimento", Plano.BASICO);
-    Aluno alunoMedia70 = new Aluno("Gabriel Ferreira do Nascimento", Plano.BASICO);
-    Curso curso = new Curso("Introducao a DevOps");
-    // ACTION
-    alunoMedia65.concluir(curso, 6.5);
-    alunoMedia70.concluir(curso, 7.0);
-    // ASSERT
-    assertEquals(0, alunoMedia65.getCursosLiberados());
-    assertEquals(0, alunoMedia70.getCursosLiberados());
-}
-```
-
-As duas médias do BDD (6,5 e 7,0) são testadas num único método, para manter a suíte em exatamente 3 testes, um por cenário.
-
-Nenhuma linha nova foi necessária no GREEN. A condição escrita para o cenário 1 já cobre este caso, porque usa "maior que" e não "maior ou igual":
-
-```java
-if (media > MEDIA_MINIMA_APROVACAO) {
-    cursosLiberados += CURSOS_LIBERADOS_POR_APROVACAO;
-}
-// medias 6,5 e 7,0 nao entram no if
-```
-
-Resultado: `getCursosLiberados()` igual a 0 para as duas médias. Esperado igual ao obtido, teste verde.
-
-### Cenário 3, João Guilherme Volta Kinol
-
-Teste (RED):
-
-```java
-@Test
-@DisplayName("Cenario 3 (Joao): conclusao repetida do mesmo curso nao bonifica de novo")
-void naoDeveLiberarCursosDuasVezesParaOMesmoCurso() {
-    // ARRANGE
-    Aluno aluno = new Aluno("Joao Guilherme Volta Kinol", Plano.BASICO);
-    Curso curso = new Curso("Qualidade de Software");
-    // ACTION
-    aluno.concluir(curso, 9.0);
-    aluno.concluir(curso, 9.0); // deve ser ignorado
-    // ASSERT
-    assertEquals(3, aluno.getCursosLiberados());
-    assertEquals(1, aluno.getCursosConquistados());
-}
-```
-
-O GREEN deste cenário adiciona a guarda contra conclusão repetida do mesmo curso:
-
-```java
-public void concluir(Curso curso, double media) {
-    boolean primeiraConclusao = cursosConcluidos.add(curso.getTitulo());
-    if (!primeiraConclusao) {
-        return;
+    class RankingMensal {
+        -YearMonth mes
+        +registrar(Long, TipoParticipacao, LocalDateTime)
+        +incluir(Desempenho)
+        +classificacao() List~Desempenho~
+        +vencedor() Optional~Desempenho~
     }
-    if (aprovado(media)) {
-        cursosLiberados += CURSOS_LIBERADOS_POR_APROVACAO;
+    class Desempenho {
+        +Long alunoId
+        +long topicos
+        +long comentarios
+        +LocalDateTime primeiraParticipacao
+        +pontos() long
     }
-}
+    class TipoParticipacao {
+        <<enumeration>>
+        TOPICO
+        COMENTARIO
+    }
+    class Plano {
+        <<enumeration>>
+    }
+    Aluno --> Plano
+    Aluno ..> Curso
+    RankingMensal o-- Desempenho
+    RankingMensal ..> TipoParticipacao
 ```
 
-Resultado: `getCursosLiberados()` igual a 3 e `getCursosConquistados()` igual a 1. Esperado igual ao obtido, teste verde.
+## 4. Microsserviços e API Gateway
 
-### REFACTOR (blue)
+A arquitetura é **híbrida**: o negócio fica em um monólito modular (Core) e só o que tem motivo vira serviço separado. A decisão completa, com as alternativas, está no [ADR-AF](docs/adr/ADR-AF-arquitetura-hibrida.md).
 
-Cada cenário tem o seu BLUE, registrado em `Aluno.java`. As refatorações se acumulam de um cenário para o outro, e os três testes continuam passando depois de cada uma.
+| Serviço | Por que é separado |
+|---|---|
+| Core | reúne o negócio em um deploy e um banco, operável por 3 pessoas (RNF05) |
+| ai-service | a IA muda e falha em ritmo próprio, e depende de um provedor externo (RNF04) |
+| ml-service | precisa de Python, e o treino é pesado (RNF02 e RNF04) |
+| gateway | centraliza segurança e roteamento, sem regra de negócio (RNF03) |
 
-| Cenário | Motivo (code smell) | Refatoração aplicada |
+**Por que híbrida, pelos critérios do case:**
+
+| Critério | Híbrida (escolhida) | Microsserviços (Alternativa B) |
 |---|---|---|
-| 1 (Bruno) | Números mágicos (7.0 e 3) espalhados pela lógica | extração de constantes com nome de negócio: `MEDIA_MINIMA_APROVACAO = 7.0` e `CURSOS_LIBERADOS_POR_APROVACAO = 3` |
-| 2 (Gabriel) | Condição sem nome, dúvida entre "maior que" e "maior ou igual" | extração de método privado `aprovado(double media)` |
-| 3 (João) | Intenção do return antecipado não estava explícita | guard clause contra conclusão repetida, com comentário nomeando a intenção |
+| Modularidade | 6 módulos de negócio com contrato público, conferidos pelo ArchUnit | fronteira física por serviço |
+| Acoplamento | baixo: módulos só se falam pelo `api/`, e a IA por REST ou fila | baixo no código, mas com dependência de rede em toda operação |
+| Escalabilidade | a IA e o ML escalam à parte. Os módulos do Core escalam juntos | cada capacidade escala sozinha, sem medição que hoje justifique |
+| Manutenção | um repositório e um build do negócio, e a IA muda sem novo deploy do Core | versões e contratos de 9 serviços para coordenar |
+| Complexidade operacional | 8 contêineres, 1 banco, 2,2 GB | 18 contêineres, 6 bancos, cerca de 4,9 GB (estimativa) |
 
-`Aluno.java` depois do refactor:
+**ASRs da AF** (requisitos arquiteturalmente significativos):
 
-```java
-private static final double MEDIA_MINIMA_APROVACAO = 7.0;
-private static final int CURSOS_LIBERADOS_POR_APROVACAO = 3;
+| ASR | Decisão que ele influencia |
+|---|---|
+| RNF04: evoluir a IA sem afetar o cadastro | **organização:** ai-service e ml-service fora do Core |
+| RNF02: aceitar treino com o ML fora | **integração:** RabbitMQ com fila durável e DLQ, e resposta `202` |
+| RNF03: dados pessoais e acesso dos agentes | **segurança:** gateway como única entrada da API, e tools que agem só com a identidade do usuário |
 
-private final Set<String> cursosConcluidos = new HashSet<>();
-private int cursosLiberados;
+**Trade-off aceito:** os módulos do Core escalam juntos. Se a métrica de um deles mostrar gargalo, ele é extraído, o que fica mais barato porque já está isolado.
 
-public void concluir(Curso curso, double media) {
-    boolean primeiraConclusao = cursosConcluidos.add(curso.getTitulo());
-    if (!primeiraConclusao) {
-        return; // ja foi bonificado, ignora
-    }
-    if (aprovado(media)) {
-        cursosLiberados += CURSOS_LIBERADOS_POR_APROVACAO;
-    }
-}
+**Gateway.** É a única porta de API publicada. Ele valida o JWT, barra as rotas de ADMIN, apaga qualquer header de identidade forjado e grava o do token, e roteia `/api/ia/**` para o ai-service e o resto de `/api/**` para o Core. Serviço fora do ar vira `503` com mensagem clara. Detalhes no [RNF03](#af-rnf03-api-gateway-jwt-e-controle-de-acesso).
 
-private boolean aprovado(double media) {
-    return media > MEDIA_MINIMA_APROVACAO;
-}
-```
+**Isolamento de falhas.** Com o ml-service parado, só a classificação responde `503`, e o pedido de treino continua sendo aceito. Sem o ai-service ou sem a chave do LLM, só as rotas de IA falham. Cadastro e consulta seguem normais.
 
-## 5. Camadas e API
+## 5. Arquitetura hexagonal
 
-Com a regra provada pelo TDD, o resto da aplicação foi montado em cima dela: `Entity`, `Repository`, `Service`, `DTO` e `Controller`. A `AlunoEntity` (pacote `entity`) espelha a mesma regra da `Aluno` do domínio, mas é a versão persistida em banco (JPA), com id, nome, plano e a lista de cursos concluídos.
+Core, ai-service e ml-service seguem **hexagonal (portas e adaptadores)**. O gateway não, porque não tem regra de negócio.
 
-| Camada | Classe | Função |
+**Por que hexagonal e não clean:** o sistema é feito de integrações externas (LLM, vector store, ML, RabbitMQ), e o ganho está em isolar e trocar essas tecnologias. A clean exigiria mais camadas e classes por operação, o que pesa para uma equipe de 3.
+
+| Serviço | Núcleo (sem framework no domínio) | Portas de saída | Adaptadores |
+|---|---|---|---|
+| Core | `domain/` e os serviços de cada módulo | `ClassificadorPort`, `PublicadorTreinamentoPort` e os contratos `*Api` entre módulos | controllers, JPA, RestClient, RabbitMQ |
+| ai-service | `domain/` e `application/` | `BaseConhecimento`, `ModeloLinguagem`, `CoreGateway`, `RepositorioAcoes`, `FabricaDeFerramentas` | web, tools, Spring AI, vector store, JPA, REST |
+| ml-service | `domain/` e `application/` | `Classificador`, `Treinador`, `RepositorioModelo`, `PublicadorStatus` | FastAPI, RabbitMQ, scikit-learn, joblib |
+
+**Prova na prática:** o adaptador de embeddings do Spring AI não aceitava a resposta do Gemini. O João escreveu um adaptador próprio, e o núcleo não mudou.
+
+**Garantia automática:** no Core, o ArchUnit quebra o build se o `domain/` importar Spring ou se um módulo acessar o `internal` de outro. No ml-service, o `tests/test_arquitetura.py` falha se o núcleo importar framework ou adaptador.
+
+## 6. Comunicação síncrona e assíncrona
+
+| Interação | Tipo | Por quê |
 |---|---|---|
-| entity | `AlunoEntity` | versão persistida do aluno, com a regra de liberação de cursos |
-| repository | `AlunoRepository` | `JpaRepository` do Spring Data |
-| service | `AlunoService` | cria aluno, busca, lista e registra conclusão de curso |
-| dto | `CriarAlunoRequest`, `ConcluirCursoRequest`, `AlunoResponse` | entrada e saída da API |
-| controller | `AlunoController` | endpoints REST, documentados com Swagger |
+| Navegador → gateway → Core | REST, síncrono | a pessoa espera a resposta na tela, e a operação é rápida |
+| Core → ml-service: classificar | REST, síncrono | precisa do nível na hora (RNF01), e a inferência leva milissegundos |
+| Navegador → gateway → ai-service | REST, síncrono | a pessoa espera a recomendação ou o plano |
+| ai-service → Core: tools do agente | REST, síncrono | o agente precisa do dado para continuar o raciocínio |
+| Core → ml-service: pedir treino | RabbitMQ, assíncrono | o treino demora e não pode se perder se o ML estiver fora (RNF02) |
+| ml-service → Core: status do treino | RabbitMQ, assíncrono | o ML avisa o andamento sem conhecer o Core |
 
-### Endpoints
+**Falhas no REST:** timeout curto (1,5 s do Core para o ML), limite de 32 chamadas simultâneas e `503` claro.
 
-| Método | Caminho | O que faz |
-|---|---|---|
-| POST | `/api/alunos` | cria um aluno |
-| GET | `/api/alunos` | lista os alunos |
-| GET | `/api/alunos/{id}` | busca um aluno pelo id |
-| POST | `/api/alunos/{id}/conclusoes` | registra a conclusão de um curso e aplica a regra da US1 |
+**Falhas na fila:** filas duráveis, mensagem persistente, confirmação do RabbitMQ antes do `202`, ack só depois do treino e DLQ para o que falha. O custo é a consistência eventual: a tela mostra o andamento, não o resultado imediato.
 
-A documentação interativa fica em `/swagger-ui.html`.
+## 7. Requisitos implementados
 
-Testado direto pela API local (perfil padrão, banco H2): criar aluno, concluir "Fundamentos de Agile Testing" com média 8,5 libera 3 cursos e conta 1 conquistado, repetir a mesma conclusão não bonifica de novo, e buscar um aluno inexistente devolve 404.
-
-## 6. Evidências
-
-O `AlunoTest` tem 3 métodos, um por cenário BDD, e o ciclo TDD roda essa mesma suíte contra 3 versões diferentes do `Aluno.java` (RED, GREEN e BLUE). O que muda entre os prints é a implementação, não os testes.
-
-### RED
-
-Testes rodando contra o stub, sem regra implementada.
-
-![RED](evidencias/prints/01-red.png)
-
-Resultado: 3 de 3 falham com `UnsupportedOperationException`.
-
-### GREEN
-
-Implementação mais simples que faz os 3 testes passarem.
-
-![GREEN](evidencias/prints/02-green.png)
-
-Resultado: 3 de 3 passam.
-
-Cobertura do GREEN:
-
-![Cobertura GREEN](evidencias/prints/02-green-jacoco.png)
-
-A cobertura já ficou em 100% no GREEN, sem amarelo nem vermelho.
-
-### BLUE
-
-Versão final e refatorada.
-
-![BLUE](evidencias/prints/03-blue.png)
-
-Resultado: 3 de 3 passam.
-
-Cobertura do BLUE:
-
-![Cobertura BLUE](evidencias/prints/03-blue-jacoco.png)
-
-Cobertura de 100% em `Aluno`, `Curso` e `Plano`, sem vermelho nem amarelo. O BLUE manteve a cobertura e melhorou a legibilidade do código.
-
-### Docker
-
-Aplicação, front-end (Nginx), PostgreSQL e pgAdmin rodando juntos.
-
-![Docker](evidencias/prints/04-docker-ps.png)
-
-## 7. Front-end (Vue 3)
-
-Front-end simples com Vue 3 via CDN (sem build, sem npm). Na AC2 era uma tela só. Na AF virou uma casca com login e abas (ver a seção [AF: RNF03](#af-rnf03-api-gateway-jwt-e-controle-de-acesso)), e a tela da US1 passou para a aba "Gamificação (US1)", em `frontend/js/alunos.js`. Ela prova o fluxo da US1 pela tela: criar aluno (nome e plano), listar alunos com cursos liberados e conquistados, e concluir curso (título e média). Média acima de 7,0 mostra 3 cursos liberados; concluir o mesmo curso de novo não duplica. Aluno inexistente (404) vira mensagem na tela, sem quebrar.
-
-Na AF o front não fala mais com o Core direto: todas as chamadas passam pelo API Gateway em `http://localhost:8080`, com JWT. O CORS fica só no gateway (o antigo `config.CorsConfig` do Core foi removido).
-
-### Como rodar
-
-Com Docker (forma oficial): `docker compose up --build` e abrir `http://localhost:5173`.
-
-Sem Docker, para desenvolvimento:
-
-1. Suba o Core (perfil padrão, H2): `./mvnw spring-boot:run`. Ele fica em `http://localhost:8081`.
-2. Suba o gateway em outro terminal: `cd gateway` e `./mvnw spring-boot:run`. Ele fica em `http://localhost:8080` e encaminha `/api/**` para o Core em 8081.
-3. Sirva o front por um servidor estático de localhost (não abra via `file://`):
-
-   ```
-   cd frontend
-   python3 -m http.server 5173
-   ```
-
-   e abra `http://localhost:5173`.
-4. A URL do gateway fica no campo **API** da tela de login (padrão `http://localhost:8080`), salva no `localStorage`.
+As seções a seguir foram escritas pelo responsável de cada requisito.
 
 ## AF: RNF03, API Gateway, JWT e controle de acesso
 
@@ -508,6 +579,10 @@ Swagger do Core acessado pelo gateway, com o botão Authorize para o JWT:
 
 ![Swagger pelo gateway](evidencias/af/rnf03/05-swagger.png)
 
+PR #2 revisado e mergeado na `af` pelo tech lead (não pelo autor):
+
+![PR do RNF03 mergeado](evidencias/af/rnf03/06-pr-merged.png)
+
 ## AF: RF03, recomendação de cursos com RAG (Spring AI)
 
 Responsável: João Guilherme Volta Kinol. Requisito do case: *"Recomendar cursos utilizando informações recuperadas de documentos institucionais por RAG."*
@@ -641,6 +716,32 @@ Ao trocar de provedor ou de modelo de embedding, apague o vector store antigo (o
    ```
    docker compose logs ai-service | grep RAG
    ```
+
+### Evidências
+
+Recomendação com as fontes citadas:
+
+![recomendação](evidencias/af/rf03/04-recomendacao.png)
+
+Pergunta fora do assunto: responde que não encontrou, sem chamar o LLM:
+
+![fora do assunto](evidencias/af/rf03/05-fora-do-assunto.png)
+
+Sem a chave do LLM, `503` com mensagem clara:
+
+![503 sem chave](evidencias/af/rf03/02-503-sem-chave.png)
+
+Ingestão: embeddings gerados na primeira subida e só carregados na seguinte:
+
+![log da ingestão](evidencias/af/rf03/06-log-ingestao.png)
+
+Aba Assistente IA:
+
+![aba Assistente IA](evidencias/af/rf03/07-aba-assistente.png)
+
+`ai-service` sem porta no host (print do PR #4, antes do ML e do RabbitMQ, com portas locais diferentes):
+
+![docker compose ps](evidencias/af/rf03/03-docker-ps.png)
 
 ## AF: RF04, agentes de IA com autorização do usuário
 
@@ -778,9 +879,35 @@ cd ai-service && ./mvnw clean verify
 
 Limitação: no plano gratuito do Gemini cada orientação gasta de 4 a 6 requisições (uma por rodada de tools), e alguns modelos têm cota de 20 requisições por dia. Para o vídeo, usamos `OPENAI_CHAT_MODEL=gemini-3.5-flash-lite`.
 
-PR #2 revisado e mergeado na `af` pelo tech lead (não pelo autor):
+### Evidências
 
-![PR do RNF03 mergeado](evidencias/af/rnf03/06-pr-merged.png)
+Plano proposto, com as ações aguardando autorização:
+
+![plano proposto](evidencias/af/rf04/02-plano-proposto.png)
+
+O Carlos tenta autorizar a ação da Ana: `403`:
+
+![403 do Carlos](evidencias/af/rf04/03-403-carlos.png)
+
+A Ana autoriza: `EXECUTADA`, com `autorizadoPor` e `autorizadoEm`:
+
+![Ana autoriza](evidencias/af/rf04/04-ana-autoriza.png)
+
+Prompt injection: o agente recusa e só consulta o perfil da Ana:
+
+![prompt injection](evidencias/af/rf04/05-prompt-injection.png)
+
+Log com as tools chamadas e as decisões:
+
+![log das tools](evidencias/af/rf04/06-log-tools.png)
+
+Aba Assistente IA com o plano e o histórico:
+
+![aba Assistente IA](evidencias/af/rf04/07-aba-assistente.png)
+
+67 testes do ai-service passando:
+
+![testes](evidencias/af/rf04/01-testes.png)
 
 ## AF: RF01, cadastro e consulta de colaboradores e cursos
 
@@ -915,7 +1042,7 @@ O resultado é `Architecture Violation ... Rule 'no classes that reside in a pac
 
 ### Testes
 
-51 testes no Core (`./mvnw clean verify`):
+51 testes no Core até o RF01 (`./mvnw clean verify`):
 
 | Classe | O que cobre |
 |---|---|
@@ -1079,8 +1206,8 @@ Antes disso, 300 usuários direto no ml-service, por 20 s: 2 processos do uvicor
 
 ### Testes
 
-- **Core:** 68 testes no total (`./mvnw clean verify`), 17 deles do RF02: caso de uso com portas mockadas, adaptador REST (contrato, ML lento, ML desligado e limite de chamadas) e rotas HTTP.
-- **ml-service:** 37 testes com pytest, sem precisar de Python na máquina:
+- **Core:** 68 testes até o RF02 (`./mvnw clean verify`), 17 deles do RF02: caso de uso com portas mockadas, adaptador REST (contrato, ML lento, ML desligado e limite de chamadas) e rotas HTTP.
+- **ml-service:** 37 testes com pytest até o RF02, sem precisar de Python na máquina:
 
 ```
 docker run --rm -v "$PWD/ml-service":/srv -w /srv python:3.12-slim sh -c "pip install -q -r requirements-dev.txt && python -m pytest -p no:cacheprovider"
@@ -1269,7 +1396,7 @@ A ana acompanha, mas não solicita:
 
 ## AF: Ranking mensal do fórum (US2)
 
-Responsável: Gabriel Ferreira do Nascimento. Implementa a US2 (seção 1), a regra de negócio que na AC2 existia só como cenário BDD.
+Responsável: Gabriel Ferreira do Nascimento. Implementa a [US2 da AC1](docs/ac1-atdd.md#us2-escrita-por-gabriel-ferreira-do-nascimento-prioridade-importante), a regra de negócio que na AC2 existia só como cenário BDD.
 
 ### O que faz
 
@@ -1396,3 +1523,72 @@ Empate em 10 pontos: o Rafael vence por ter mais comentários e ganha 1 curso:
 Fechar o mesmo mês de novo é recusado:
 
 ![409 ao fechar de novo](evidencias/af/ranking/06-409.png)
+
+## 8. Validação dos atributos de qualidade
+
+Resumo dos experimentos que sustentam as decisões do ADR-001 e do ADR-AF. As medições de carga e de memória são de uma máquina só (i5-13450HX, 15 GB), com o k6 junto dos serviços.
+
+| Atributo | Experimento | Resultado |
+|---|---|---|
+| Manutenibilidade (ADR-001) | ArchUnit em 6 módulos | 3 regras passam. Forçando um acesso a `internal`, o [build falha](evidencias/af/rf01/05-archunit-falhando.png). O ranking entrou mexendo em um só arquivo de `cursos/internal` |
+| Escalabilidade do ranking (ADR-001) | k6, 300 lendo e 50 gravando | p95 de 12 ms na leitura e 15 ms na escrita, 0 falhas. Com 1 milhão de participações: 20 ms com índice e 902 ms sem |
+| Complexidade operacional (ADR-001) | `docker compose stats` | 8 contêineres e 2,2 GB de memória (tabela abaixo) |
+| RNF01 | k6, 300 usuários na classificação | p95 de 422 ms (meta 2 s), 0 falhas em 63.722 requisições |
+| RNF02 | ML parado, 2 treinos pedidos, ML religado | pedidos aceitos, 2 mensagens na fila e os 2 concluídos |
+| RNF03 | testes do gateway e dos agentes | header forjado é sobrescrito, `401` e `403` corretos, prompt injection não vaza dados |
+| RNF04 | ml-service parado | só a classificação responde `503` |
+
+Testes automatizados: **Core 106, ai-service 67, ml-service 54 e gateway 24**, 251 no total.
+
+**Complexidade operacional.** Medido com a stack no ar e sem carga, depois do teste do ranking ([saída completa](evidencias/af/arquitetura/docker-stats.txt)):
+
+| Contêiner | Memória |
+|---|---|
+| app (Core) | 649 MB |
+| ai-service | 543 MB |
+| gateway | 497 MB |
+| ml-service | 484 MB |
+| rabbitmq | 59 MB |
+| db | 38 MB |
+| pgadmin | 18 MB |
+| frontend | 7 MB |
+| **Total** | **cerca de 2,2 GB** |
+
+| | Híbrida (escolhida) | Microsserviços completos (estimativa) |
+|---|---|---|
+| Serviços nossos para fazer deploy | 4 | 9 |
+| Bancos PostgreSQL | 1 | 6 |
+| Contêineres | 8 | 18 |
+| Memória parada | 2,2 GB (medida) | cerca de 4,9 GB |
+
+A estimativa separa os 6 módulos do Core, cada um com seu banco, e usa a memória do gateway (cerca de 500 MB por serviço Spring) e do `db` (38 MB) como referência.
+
+## 9. Atendimento ao feedback da AC2
+
+| Feedback | Como foi atendido |
+|---|---|
+| Modularização limitada a uma capacidade | 6 módulos no Core, cada um com `api/` e `internal/` ([C4 nível 3](#nível-3-componentes-do-core)) |
+| Contrato público dependia da entidade interna | conversão movida para `cursos/internal/AlunoMapper`, e o ArchUnit impede que volte ([RF01](#correção-do-feedback-da-ac2)) |
+| C4 sem distinção entre atual e planejado | tabela "atual x planejada" no [C4 nível 2](#nível-2-contêineres) e nota no [ADR-001](docs/adr/ADR-001-monolito-modular.md#c4-container) |
+| Implementar o Ranking | [seção do Ranking](#af-ranking-mensal-do-fórum-us2), com BDD, TDD e tela |
+| Contratos públicos entre as capacidades | `ranking` usa `CursosApi`, `competencias` usa `ColaboradoresApi` e `cursos` usa `CatalogoApi` ([contratos](#módulos-e-contratos)) |
+| Validar experimentalmente os atributos | [seção 8](#8-validação-dos-atributos-de-qualidade) e tabela do [ADR-AF](docs/adr/ADR-AF-arquitetura-hibrida.md#validação) |
+
+## 10. Limitações
+
+- **Carga em uma máquina só:** o k6 e os serviços rodaram juntos. Não representa produção nem os 100.000 usuários do cenário do ADR-001.
+- **Dataset sintético:** o ML demonstra o fluxo, sem validade estatística real.
+- **Evolução parcial:** o colaborador vê o perfil, os cursos concluídos e o plano de ações, mas o histórico de classificações não é guardado.
+- **IA depende de um LLM externo:** sem chave ou com a cota gratuita esgotada, o RAG e os agentes respondem `503`.
+- **Usuários fixos no gateway:** sem cadastro, refresh token ou troca de senha.
+- **Sem outbox:** se o Core cair entre gravar e publicar, o pedido de treino fica `PENDENTE` sem mensagem.
+- **Sem fórum real:** a participação do ranking é registrada pela tela, e o mês é fechado pelo ADMIN.
+- **Vector store em arquivo:** serve para poucos documentos.
+- **Senhas de demonstração:** o banco, o pgAdmin e os valores padrão do compose são para uso local. O ai-service recebe o `.env` inteiro, quando o ideal é só as suas variáveis.
+- **Sem CI/CD e observabilidade:** os testes rodam local, sem pipeline nem métricas centralizadas.
+
+## 11. Considerações finais
+
+A decisão de manter o negócio em um monólito modular e separar só a IA se sustentou nas medições: o ranking respondeu bem dentro do Core, e a queda do ML não afetou o resto. Os experimentos também mudaram o código: a primeira carga do RNF01 reprovou e levou ao limite de chamadas ao ML.
+
+Próximos passos, em ordem: outbox no treinamento, fórum real com fechamento agendado, cadastro de usuários, pipeline de CI com os testes e o ArchUnit, e pgvector se os documentos crescerem. O ranking só sai do Core se uma métrica mostrar gargalo.

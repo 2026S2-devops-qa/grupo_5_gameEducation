@@ -2,7 +2,7 @@
 
 - **Origem:** Avaliação Final (AF), Estudo de Caso 1, item e) "Registro da decisão arquitetural"
 - **Data:** 2026-11-18
-- **Status:** aceita (implementação em andamento na branch `af`)
+- **Status:** aceita e implementada (branch `af`)
 - **Relacionado:** [ADR-001](ADR-001-monolito-modular.md) (monólito modular, Desafio 1)
 
 ## Contexto
@@ -93,15 +93,15 @@ Definida por Gabriel Ferreira. Os serviços com regra de negócio (Core, ai-serv
 
 ## Validação
 
-Os resultados entram aqui conforme os experimentos forem rodados (plano em `docs/contexts_af/planejamento_af.md`, seção 9.5).
+Todos os experimentos foram rodados. Detalhes, ressalvas e evidências estão no [README](../../README.md#8-validação-dos-atributos-de-qualidade). As medições são de uma máquina só (i5-13450HX, 15 GB), com o k6 junto dos serviços.
 
-| Atributo                            | Experimento                                                               | Resultado |
-| ----------------------------------- | ------------------------------------------------------------------------- | --------- |
-| Manutenibilidade (ADR-001)          | ArchUnit nas fronteiras entre módulos e no `domain/`                      | a medir   |
-| Escalabilidade do ranking (ADR-001) | k6 no `GET /api/ranking` pelo gateway                                     | a medir   |
-| Complexidade operacional (ADR-001)  | `docker stats` e contagem de containers (A x B)                           | a medir   |
-| RNF01                               | k6 com 300 VUs na classificação, p95 < 2 s                                | a medir   |
-| RNF02                               | parar o ml-service, solicitar treinos, religar e ver os status concluírem | a medir   |
+| Atributo                            | Experimento                                              | Resultado                                                                                                        | Decisão              |
+| ----------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Manutenibilidade (ADR-001)          | ArchUnit nas fronteiras entre módulos e no `domain/`     | 3 regras passam com 6 módulos, e o build falha ao forçar um acesso a `internal`                                  | mantida              |
+| Escalabilidade do ranking (ADR-001) | k6 pelo gateway, 300 lendo e 50 gravando, 1 min          | p95 de 12 ms (leitura) e 15 ms (escrita), 0 falhas. Com 1 milhão de participações: 20 ms com índice e 902 ms sem | ranking fica no Core |
+| Complexidade operacional (ADR-001)  | `docker compose stats` e contagem de contêineres (A x B) | A: 8 contêineres, 1 banco e 2,2 GB. B (estimativa): 18 contêineres, 6 bancos e cerca de 4,9 GB                   | mantida              |
+| RNF01                               | k6 com 300 usuários na classificação, p95 menor que 2 s  | p95 de 422 ms, 0 falhas em 63.722 requisições. A primeira rodada reprovou e levou ao limite de 32 chamadas ao ML | atendido             |
+| RNF02                               | parar o ml-service, pedir treinos, religar               | 2 pedidos aceitos e guardados na fila, os 2 concluídos depois                                                    | atendido             |
 
 ## Gatilho de revisão
 

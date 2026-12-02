@@ -16,19 +16,19 @@ Na AC1, a equipe construiu o MVP de Gamificação para Educação Continuada: Co
 
 No B1, esse mesmo produto passa a receber crescimento de usuários, novas capacidades de IA, eventos, IoT e exigências de operação. A equipe assume o papel de Tech Lead: antes de escolher tecnologia ou alterar código, cada desafio exige justificar a decisão arquitetural a partir dos requisitos e das evidências do sistema, seguindo o padrão RF → RNF → ASR → RPC → Alternativas → ADR → C4 → Evidência.
 
-Nota importante sobre o estado real do projeto: o case descreve um cenário com 1.000 a 100.000 usuários e uma equipe de 6 desenvolvedores. A equipe real tem 3 integrantes, e só a US1 está implementada em código (ranking e moedas/badges/Premium ainda são apenas BDD). Essa diferença é tratada, ao longo dos desafios, como contexto que reforça as decisões de menor risco, não como algo a ignorar.
+Nota importante sobre o estado real do projeto: o case descreve um cenário com 1.000 a 100.000 usuários e uma equipe de 6 desenvolvedores. A equipe real tem 3 integrantes, e só a US1 está implementada em código (ranking e moedas/badges/Premium ainda são apenas BDD). Na AF, o ranking foi implementado. Essa diferença é tratada, ao longo dos desafios, como contexto que reforça as decisões de menor risco, não como algo a ignorar.
 
 ## Status dos desafios
 
-| #   | Desafio                     | Status    | ADR                                           |
-| --- | --------------------------- | --------- | --------------------------------------------- |
-| 1   | Drivers e Evolução do Core  | Concluído | [ADR-001](../adr/ADR-001-monolito-modular.md) |
-| 2   | Organização Interna do Core | não realizado (substituído pela AF) | -                                             |
-| 3   | Serviço Python e IA         | não realizado (substituído pela AF) | -                                             |
-| 4   | Comunicação e Eventos       | não realizado (substituído pela AF) | -                                             |
-| 5   | IoT e MQTT                  | não realizado (substituído pela AF) | -                                             |
-| 6   | CI/CD e Observabilidade     | não realizado (substituído pela AF) | -                                             |
-| AF  | Avaliação Final: plataforma de educação corporativa inteligente | Decidido, implementação em andamento | [ADR-AF](../adr/ADR-AF-arquitetura-hibrida.md) |
+| #   | Desafio                                                         | Status                              | ADR                                            |
+| --- | --------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------- |
+| 1   | Drivers e Evolução do Core                                      | Concluído                           | [ADR-001](../adr/ADR-001-monolito-modular.md)  |
+| 2   | Organização Interna do Core                                     | não realizado (substituído pela AF) | -                                              |
+| 3   | Serviço Python e IA                                             | não realizado (substituído pela AF) | -                                              |
+| 4   | Comunicação e Eventos                                           | não realizado (substituído pela AF) | -                                              |
+| 5   | IoT e MQTT                                                      | não realizado (substituído pela AF) | -                                              |
+| 6   | CI/CD e Observabilidade                                         | não realizado (substituído pela AF) | -                                              |
+| AF  | Avaliação Final: plataforma de educação corporativa inteligente | Concluída                           | [ADR-AF](../adr/ADR-AF-arquitetura-hibrida.md) |
 
 Só o Desafio 1 do Architecture Lab foi realizado. Os desafios 2 a 6 não foram feitos: a disciplina passou para a Avaliação Final, cujo estudo de caso já cobre parte dos temas previstos para eles (organização interna do Core, serviço Python e IA, comunicação e eventos). Essas decisões estão registradas no ADR-AF, e não em ADRs numerados por desafio.
 
